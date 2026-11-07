@@ -292,10 +292,10 @@ local options = {
 						watchlevel = {
 							type = "toggle",
 							name = L["watchlevel"],
+							desc = "Show quest levels beside the objective tracker using separate labels.",
 							arg = "watchlevel",
 							width  = "full",
 							order = 20,
-							confirm = function() return "This thing taints the UI. Use on your own risk" end,
 						},
 						questshare = {
 							type = "toggle",

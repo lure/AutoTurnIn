@@ -1,5 +1,5 @@
 -- Run from the addon directory with Lua 5.1: lua tests/quest_level.lua
--- Model the retail ordering: acquire a row/block, set text, then measure it.
+-- Model quest-log ordering: acquire a row, set text, then measure it.
 local unpack = unpack or table.unpack
 local hookCount, frames, combat = 0, {}, false
 local secret = {}
@@ -18,6 +18,9 @@ function CreateFrame()
     local frame = {events = {}}
     function frame:RegisterEvent(event) self.events[event] = true end
     function frame:SetScript(_, callback) self.callback = callback end
+    function frame:SetAllPoints() end
+    function frame:EnableMouse() end
+    function frame:SetFrameStrata() end
     frames[#frames + 1] = frame
     return frame
 end
@@ -41,25 +44,6 @@ local function pool()
         return button, true
     end
     function value:EnumerateActive() return pairs(self.active) end
-    return value
-end
-local function tracker()
-    local value = {blocks = {}}
-    function value:GetExistingBlock(id) return self.blocks[id] end
-    function value:GetBlock(id)
-        if not self.blocks[id] then
-            local block = {id = id, HeaderText = fontString(), template = 'QuestBlock'}
-            function block:SetHeader(text)
-                self.HeaderText:SetText(text)
-                self.height = self.HeaderText:GetHeight()
-            end
-            self.blocks[id] = block
-        end
-        return self.blocks[id]
-    end
-    function value:EnumerateActiveBlocks(callback)
-        for _, block in pairs(self.blocks) do callback(block) end
-    end
     return value
 end
 local infos = {
@@ -87,20 +71,16 @@ end
 
 -- Missing load-on-demand UI must be safe and hookable when it becomes available.
 AutoTurnIn:QuestLevelHooks()
-equal(#frames, 1, 'one addon-load listener')
+equal(#frames, 2, 'one overlay and one addon-load listener')
 QuestScrollFrame = {titleFramePool = pool()}
 QuestMapFrame = {QuestsFrame = {ScrollFrame = QuestScrollFrame}}
-QuestObjectiveTracker = tracker()
-CampaignQuestObjectiveTracker = tracker()
-WorldQuestObjectiveTracker = tracker()
-BonusObjectiveTracker = tracker()
-AchievementObjectiveTracker = tracker()
 fireEvent('ADDON_LOADED')
 local initialHooks = hookCount
 AutoTurnIn:QuestLevelHooks()
 fireEvent('ADDON_LOADED')
 equal(hookCount, initialHooks, 'initialization is idempotent')
-equal(#frames, 1, 'listener is not duplicated')
+equal(#frames, 2, 'listener and overlay are not duplicated')
+equal(hookCount, 1, 'only quest log pool is hooked')
 
 local row, isNew = QuestScrollFrame.titleFramePool:Acquire()
 equal(isNew, true, 'pool return values preserved')
@@ -132,25 +112,7 @@ row.questID = 102
 row.Text:SetText('Weekly dungeon')
 equal(row.Text:GetText(), '[81] Weekly dungeon', 'recycled row gets new quest level')
 
-for _, module in ipairs({QuestObjectiveTracker, CampaignQuestObjectiveTracker, WorldQuestObjectiveTracker, BonusObjectiveTracker}) do
-    local block = module:GetBlock(102)
-    block:SetHeader('Weekly dungeon')
-    equal(block.HeaderText:GetText(), '[81d*] Weekly dungeon', 'quest module and weekly dungeon tag')
-    equal(block.height, block.HeaderText:GetHeight(), 'Blizzard measures decorated tracker header')
-end
-local daily = QuestObjectiveTracker:GetBlock(103)
-daily:SetHeader('Daily quest')
-equal(daily.HeaderText:GetText(), '[30*] Daily quest', 'daily tag')
-local achievement = AchievementObjectiveTracker:GetBlock(101)
-achievement:SetHeader('Achievement')
-equal(achievement.HeaderText:GetText(), 'Achievement', 'achievement ID collision is ignored')
-local hooksBeforeReuse = hookCount
-QuestObjectiveTracker:GetBlock(103)
-equal(hookCount, hooksBeforeReuse, 'reused block is not hooked twice')
-
 AutoTurnIn.db.profile.watchlevel = false
-daily:SetHeader(daily.HeaderText:GetText())
-equal(daily.HeaderText:GetText(), 'Daily quest', 'tracker option removes prefix on next update')
 row.Text:SetText('Weekly dungeon')
 equal(row.Text:GetText(), '[81] Weekly dungeon', 'log option is independent')
 AutoTurnIn.db.profile.questlevel = false
@@ -160,17 +122,9 @@ AutoTurnIn.db.profile.questlevel = true
 AutoTurnIn.db.profile.watchlevel = true
 AutoTurnIn.db.profile.enabled = false
 row.Text:SetText('Weekly dungeon')
-daily:SetHeader('Daily quest')
 equal(row.Text:GetText(), 'Weekly dungeon', 'disabled addon leaves log unchanged')
-equal(daily.HeaderText:GetText(), 'Daily quest', 'disabled addon leaves tracker unchanged')
 AutoTurnIn.db.profile.enabled = true
 
--- Text-only hooks still let Blizzard own every layout field while in combat.
-combat = true
-daily:SetHeader('Daily quest')
-equal(daily.HeaderText:GetText(), '[30*] Daily quest', 'combat text updates')
-equal(daily.height, daily.HeaderText:GetHeight(), 'combat layout measured by Blizzard')
-combat = false
 for _, id in ipairs({104, 105, 999}) do
     row.questID = id
     row.Text:SetText('Unchanged')
