@@ -1266,12 +1266,12 @@ function AutoTurnIn:QUEST_COMPLETE()
 		if numOptions > 1 then
 			--get itemId for the first item. It is enough to detect that we either can not proceeed
 			-- or this is one of known quests that require alternative handling 
-			local function getItemId(typeStr, index)
-				local link = GetQuestItemLink(typeStr, index)
-				return link and link:match("%b::"):gsub(":", "") or self.ERRORVALUE
+			local function getItemId(link)
+				-- Quality-color prefixes can contain colons; match the item payload itself.
+				return link and link:match("|Hitem:(%d+):") or self.ERRORVALUE
 			end
 
-			local itemID = getItemId("choice", 1)
+			local itemID = getItemId(GetQuestItemLink("choice", 1))
 			if (not itemID) then
 				self:Print("Can't read reward link from server. Close NPC dialogue and open it again.");
 				return
@@ -1286,13 +1286,17 @@ function AutoTurnIn:QUEST_COMPLETE()
 			if (db.relictoggle or db.artifactpowertoggle) then
 				for i=1, numOptions do					
 					local link = GetQuestItemLink("choice", i)
-					local itemID = link and link:match("%b::"):gsub(":", "") or self.ERRORVALUE
+					local itemID = getItemId(link)
+					if not itemID then
+						self:Print("Can't read reward link from server. Close NPC dialogue and open it again.")
+						return
+					end
 
-					if (link and db.artifactpowertoggle and IsArtifactPowerItem(itemID)) then
+					if (db.artifactpowertoggle and C_Item.IsArtifactPowerItem(itemID)) then
 						self:Print(L["You chose not to complete quests with Artifact Powers among rewards"], link)
 						return
 					end
-					if (link and db.relictoggle and C_ItemSocketInfo.IsArtifactRelicItem(itemID)) then
+					if (db.relictoggle and C_ItemSocketInfo.IsArtifactRelicItem(itemID)) then
 						self:Print(L["You chose not to complete quests with Artifact relics among rewards"], link)
 						return
 					end
